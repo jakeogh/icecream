@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "icecream"
+dynamic = ["version"]
+description = "Never use print() to debug again; inspect variables, expressions, and program execution with a single, simple function call."
+readme = "README.md"
+authors = [
+    { name = "Ansgar Grunseid", email = "grunseid@gmail.com" },
+]
+
+dependencies = [
+    "eprint @ git+https://github.com/jakeogh/eprint",
+    "colorama",
+    "executing",
+    "pygments",
+]
+license = "MIT"
+requires-python = ">=3.12"
+
+[project.urls]
+Homepage = "https://github.com/gruns/icecream"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["icecream", "icecream.*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "icecream.__version__.__version__" }
