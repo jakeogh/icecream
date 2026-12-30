@@ -27,18 +27,8 @@ from os.path import basename
 from os.path import realpath
 from textwrap import dedent
 
-import colorama
-import executing
 from eprint import eprint
-from pygments import highlight
-# See https://gist.github.com/XVilka/8346728 for color support in various
-# terminals and thus whether to use Terminal256Formatter or
-# TerminalTrueColorFormatter.
-from pygments.formatters import \
-    Terminal256Formatter  # pylint: disable=no-name-in-module
-from pygments.lexers import Python3Lexer as Py3Lexer  # pylint: disable=no-name-in-module
 
-from .coloring import SolarizedDark
 from .custom import build_call_path
 
 _absent = object()
@@ -52,17 +42,35 @@ def bindStaticVariable(name, value):
     return decorator
 
 
-@bindStaticVariable("formatter", Terminal256Formatter(style=SolarizedDark))
-@bindStaticVariable("lexer", Py3Lexer(ensurenl=False))
+# colorama, executing and pygments load on first output: importing them cost
+# more than the rest of a disabled ic() user's startup
+@functools.cache
+def _highlighter():
+    from pygments import highlight
+    # See https://gist.github.com/XVilka/8346728 for color support in various
+    # terminals and thus whether to use Terminal256Formatter or
+    # TerminalTrueColorFormatter.
+    from pygments.formatters import \
+        Terminal256Formatter  # pylint: disable=no-name-in-module
+    from pygments.lexers import Python3Lexer as Py3Lexer  # pylint: disable=no-name-in-module
+
+    from .coloring import SolarizedDark
+
+    formatter = Terminal256Formatter(style=SolarizedDark)
+    lexer = Py3Lexer(ensurenl=False)
+    return functools.partial(highlight, lexer=lexer, formatter=formatter)
+
+
 def colorize(s):
-    self = colorize
-    return highlight(s, self.lexer, self.formatter)
+    return _highlighter()(s)
 
 
 @contextmanager
 def supportTerminalColorsInWindows():
     # Filter and replace ANSI escape sequences on Windows with equivalent Win32
     # API calls. This code does nothing on non-Windows systems.
+    import colorama
+
     colorama.init()
     yield
     colorama.deinit()
@@ -120,14 +128,20 @@ def callOrValue(obj):
     return obj() if callable(obj) else obj
 
 
-class Source(executing.Source):
-    def get_text_with_indentation(self, node):
-        result = self.asttokens().get_text(node)
-        if "\n" in result:
-            result = " " * node.first_token.start[1] + result
-            result = dedent(result)
-        result = result.strip()
-        return result
+@functools.cache
+def _source_class():
+    import executing
+
+    class Source(executing.Source):
+        def get_text_with_indentation(self, node):
+            result = self.asttokens().get_text(node)
+            if "\n" in result:
+                result = " " * node.first_token.start[1] + result
+                result = dedent(result)
+            result = result.strip()
+            return result
+
+    return Source
 
 
 def prefixLines(prefix, s, startAtLine=0):
@@ -249,9 +263,9 @@ class IceCreamDebugger:
         return out
 
     def _formatArgs(self, callFrame, prefix, context, args):
-        callNode = Source.executing(callFrame).node
+        callNode = _source_class().executing(callFrame).node
         if callNode is not None:
-            source = Source.for_frame(callFrame)
+            source = _source_class().for_frame(callFrame)
             sanitizedArgStrs = [
                 source.get_text_with_indentation(arg) for arg in callNode.args
             ]
